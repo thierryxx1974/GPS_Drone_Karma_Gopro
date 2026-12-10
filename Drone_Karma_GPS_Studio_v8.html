@@ -1,0 +1,2170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drone GCS & GoPro Karma Telemetry Studio v8 (3D Satellite + Grande Vidéo + Jauges Compactes)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <style>
+    :root {
+      --bg-dark: #070d17;
+      --bg-panel: #0d1626;
+      --bg-card: #111d32;
+      --border: #1e3152;
+      --cyan: #18d2ff;
+      --amber: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --text-main: #e2e8f0;
+      --text-dim: #7c92b2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Segoe UI', Roboto, monospace, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    /* TOPBAR */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 9px 16px;
+      background: #0a1220; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: rgba(24, 210, 255, 0.12); border: 1px solid var(--cyan);
+      display: grid; place-items: center; color: var(--cyan); font-weight: bold;
+    }
+    .brand-title { font-size: 14px; font-weight: 700; letter-spacing: 0.7px; color: #fff; }
+    .brand-sub { font-size: 11px; color: var(--cyan); margin-top: 2px; }
+    .badge-mode {
+      background: rgba(245, 158, 11, 0.15); border: 1px solid var(--amber); color: var(--amber);
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 8px;
+    }
+    .toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .btn {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+      padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: 0.15s;
+    }
+    .btn:hover { border-color: var(--cyan); color: #fff; }
+    .btn-cyan { background: rgba(24, 210, 255, 0.14); border-color: var(--cyan); color: var(--cyan); }
+    .btn-amber { background: var(--amber); border-color: var(--amber); color: #0b111e; font-weight: 700; }
+    .btn-purple { background: rgba(168, 85, 247, 0.16); border-color: #a855f7; color: #d8b4fe; }
+    .btn-red { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+    .btn-green { background: rgba(16, 185, 129, 0.16); border-color: var(--green); color: var(--green); }
+    .btn.active-toggle {
+      background: var(--cyan); color: #05101d; border-color: var(--cyan); font-weight: 700;
+    }
+    select.ctrl-select {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+      padding: 6px 9px; border-radius: 7px; font-size: 12px;
+    }
+
+    /* IMPORT BAR */
+    .import-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 16px;
+      background: #0c1525; border-bottom: 1px solid var(--border);
+    }
+    .import-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .file-chips { display: flex; flex-wrap: wrap; gap: 5px; max-width: 680px; }
+    .chip {
+      font-size: 10px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(24, 210, 255, 0.1); border: 1px solid rgba(24, 210, 255, 0.35); color: var(--cyan);
+    }
+    .chip.attd { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); color: var(--amber); }
+    .chip.glpi { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.4); color: var(--green); }
+    .chip.gpx { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.45); color: #e9d5ff; }
+    .chip.extra { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.35); color: #cbd5e1; }
+
+    .status-toast {
+      display: none; margin: 7px 16px 0; padding: 7px 13px; border-radius: 8px; font-size: 12px;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid var(--green); color: #a7f3d0;
+    }
+    .status-toast.error {
+      background: rgba(239, 68, 68, 0.15); border-color: var(--red); color: #fecaca;
+    }
+
+    /* MAIN GRID: GRANDE VIDÉO + COLONNE JAUGES COMPACTES + CARTE 3D SATELLITE */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.65fr 172px 1.15fr;
+      gap: 10px;
+      padding: 10px 14px;
+      flex: 1;
+      align-items: stretch;
+    }
+    @media (max-width: 1280px) {
+      .main-grid { grid-template-columns: 1.5fr 168px; }
+      .right-col { grid-column: span 2; }
+    }
+    @media (max-width: 820px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .right-col { grid-column: span 1; }
+    }
+
+    /* HUD STAGE (GRANDE VIDÉO PLEINE VISIBILITÉ) */
+    .hud-stage {
+      position: relative;
+      background: radial-gradient(circle at 50% 45%, #122645 0%, #070e1b 75%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      min-height: 610px;
+      overflow: hidden;
+      user-select: none;
+    }
+    #videoPreview {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; display: none; z-index: 1;
+    }
+
+    /* COLONNE LATÉRALE COMPACTE DES 6 JAUGES */
+    .gauges-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      justify-content: space-between;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+    }
+    .sidebar-header {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 3px;
+      border-bottom: 1px solid var(--border);
+    }
+    .hud-widget {
+      position: relative;
+      z-index: 10;
+      background: rgba(11, 20, 36, 0.92);
+      border: 1px solid rgba(24, 210, 255, 0.35);
+      border-radius: 7px;
+      padding: 5px 7px;
+      width: 100%;
+      cursor: grab;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+      transition: border-color 0.15s;
+    }
+    .hud-widget.floating-on-video {
+      position: absolute;
+      width: auto;
+      min-width: 138px;
+      background: rgba(7, 14, 27, 0.84);
+      backdrop-filter: blur(4px);
+    }
+    .hud-widget:active { cursor: grabbing; border-color: var(--amber); z-index: 30; }
+    .hud-widget.hidden-widget { display: none !important; }
+    .w-title {
+      font-size: 8px; font-weight: 700; letter-spacing: 0.4px;
+      color: var(--cyan); text-transform: uppercase;
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 1px; gap: 3px;
+    }
+    .w-drag-hint { font-size: 8px; color: var(--text-dim); }
+    .w-val { font-size: 14px; font-weight: 700; color: #fff; line-height: 1.15; }
+    .w-unit { font-size: 10px; color: var(--cyan); font-weight: 500; }
+    .w-sub { font-size: 9px; color: #94a3b8; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .w-amber { color: var(--amber); }
+    .w-green { color: var(--green); }
+    .weather-row { display: flex; align-items: center; gap: 5px; }
+    .weather-icon-svg { width: 21px; height: 21px; flex-shrink: 0; }
+
+    /* RIGHT PANEL: TRACÉ PROGRESSIF 2D/3D SATELLITE + STATS COMPACTES */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card {
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 7px 9px;
+    }
+    .map-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 430px;
+    }
+    .card-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 6px; margin-bottom: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+      color: var(--cyan); text-transform: uppercase;
+    }
+    .map-controls-bar {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    .zoom-btn {
+      width: 28px; height: 26px; padding: 0;
+      display: inline-grid; place-items: center;
+      font-size: 15px; font-weight: 700;
+      background: var(--bg-card); border: 1px solid var(--cyan); color: #fff;
+      border-radius: 6px; cursor: pointer;
+    }
+    .zoom-btn:hover { background: var(--cyan); color: #06101d; }
+
+    .map-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 360px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #070e1b;
+      overflow: hidden;
+    }
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    /* Cacher les anciens boutons Leaflet par défaut pour utiliser nos contrôles unifiés 2D + 3D */
+    .leaflet-control-zoom { display: none !important; }
+
+    #map3dCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      z-index: 2;
+      cursor: grab;
+    }
+    #map3dCanvas:active { cursor: grabbing; }
+
+    .map-overlay-badge {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      z-index: 5;
+      background: rgba(7, 14, 27, 0.85);
+      border: 1px solid rgba(24, 210, 255, 0.4);
+      color: #cbd5e1;
+      font-size: 10px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .stat-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 6px;
+    }
+    .stat-label { font-size: 8px; color: var(--text-dim); text-transform: uppercase; line-height: 1.1; }
+    .stat-val { font-size: 11.5px; font-weight: 700; color: #fff; margin-top: 1px; line-height: 1.15; }
+    .stat-unit { font-size: 9px; color: var(--cyan); font-weight: 400; }
+
+    .highlights-list { display: flex; flex-wrap: wrap; gap: 4px; }
+    .hl-btn {
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a; font-size: 10px; padding: 3px 7px; border-radius: 5px; cursor: pointer;
+    }
+    .hl-btn:hover { background: rgba(245, 158, 11, 0.25); }
+
+    /* TIMELINE */
+    .timeline-bar {
+      background: var(--bg-panel); border-top: 1px solid var(--border);
+      padding: 8px 16px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .player-controls { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { flex: 1; accent-color: var(--cyan); cursor: pointer; }
+
+    /* MODAL EXPORT / STUDIO 4K & FORMATS */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: rgba(3, 7, 14, 0.82); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--bg-panel); border: 1px solid var(--cyan);
+      border-radius: 12px; width: 100%; max-width: 580px; padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    }
+    .modal-title {
+      font-size: 15px; font-weight: 700; color: #fff;
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .form-field { display: flex; flex-direction: column; gap: 5px; }
+    .form-field label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; font-weight: 700; }
+    .form-field select, .form-field input {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+      padding: 8px 10px; border-radius: 7px; font-size: 12px;
+    }
+    .export-progress-wrap {
+      display: none; margin-bottom: 12px; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    }
+    .progress-bar-bg {
+      height: 8px; background: #070e1b; border-radius: 999px; overflow: hidden; margin-top: 6px;
+    }
+    .progress-bar-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--green));
+      transition: width 0.2s;
+    }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">GCS</div>
+      <div>
+        <div class="brand-title">
+          DRONE GCS &bull; KARMA TELEMETRY STUDIO
+          <span class="badge-mode" id="modeBadge">v8 3D SATELLITE + GRANDE VID&Eacute;O + JAUGES COMPACTES</span>
+        </div>
+        <div class="brand-sub" id="telemetrySub">
+          LINK 2.4/5.8 GHz &bull; SAT: 19 GPS &bull; ALTITUDE RELATIVE SOL (LNED / VFRH / GPX)
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar-actions">
+      <select class="ctrl-select" id="hudPreset">
+        <option value="full">HUD COMPLET (6 jauges)</option>
+        <option value="flight">HUD VOL (Alt + Cap + Météo + Batt)</option>
+        <option value="minimal">HUD MINIMAL (Vitesse + Alt Sol)</option>
+      </select>
+      <button class="btn" id="btnToggleGaugeDock" title="Basculer les jauges entre la colonne latérale et la vidéo">&#8644; Jauges C&ocirc;t&eacute; / Vid&eacute;o</button>
+      <button class="btn" id="btnResetLayout" title="Réinitialiser la position des jauges">&#8634; Reset</button>
+      <button class="btn btn-green" id="btnExportEdl">&#127916; Conducteur CSV</button>
+      <button class="btn btn-red" id="btnOpenExportModal">&#9210; Enregistrer 4K / Formats</button>
+    </div>
+  </header>
+
+  <!-- IMPORT BAR -->
+  <section class="import-bar">
+    <div class="import-left">
+      <input type="file" id="csvInput" accept=".csv,.gpx" multiple hidden />
+      <button class="btn btn-amber" onclick="document.getElementById('csvInput').click()">
+        &#128194; Charger CSV Karma
+      </button>
+
+      <input type="file" id="gpxInput" accept=".gpx,application/gpx+xml" multiple hidden />
+      <button class="btn btn-purple" onclick="document.getElementById('gpxInput').click()">
+        &#128205; Ajouter Fichier GPX
+      </button>
+
+      <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime" hidden />
+      <button class="btn btn-cyan" onclick="document.getElementById('videoInput').click()">
+        &#127909; Lier Vid&eacute;o MP4 (GH010354...)
+      </button>
+
+      <button class="btn" id="btnLoadDemo">&#9654; Charger Demo</button>
+    </div>
+
+    <div class="file-chips" id="loadedChips">
+      <span class="chip">GPRI &bull; GLPI &bull; ATTD &bull; LNED &bull; VFRH &bull; KBAT &bull; GPX</span>
+    </div>
+  </section>
+
+  <div class="status-toast" id="statusToast"></div>
+
+  <!-- MAIN WORKSPACE: 3 COLONNES (VIDÉO | JAUGES SUR LE CÔTÉ | GRAND TRACÉ PROGRESSIF 2D/3D) -->
+  <main class="main-grid" id="mainWorkspace">
+    <!-- COLONNE 1 : VIDÉO PLEINE VISIBILITÉ -->
+    <div class="hud-stage" id="hudStage">
+      <video id="videoPreview" muted playsinline crossorigin="anonymous"></video>
+    </div>
+
+    <!-- COLONNE 2 : LES 6 JAUGES SUR LE CÔTÉ (OU GLISSABLES SUR LA VIDÉO) -->
+    <aside class="gauges-sidebar" id="gaugesSidebar">
+      <div class="sidebar-header">
+        <span>T&Eacute;L&Eacute;M&Eacute;TRIE LIVE</span>
+        <span style="color:var(--text-dim); font-size:9px;">6 JAUGES</span>
+      </div>
+
+      <!-- 1. Chrono & Distance -->
+      <div class="hud-widget" data-widget="chrono">
+        <div class="w-title"><span>KARMA HUD &bull; <span id="wSats">19</span> SAT</span><span class="w-drag-hint">⠿</span></div>
+        <div class="w-val" id="wTime">00:00.0</div>
+        <div class="w-sub">DIST <span id="wDist">0</span> m</div>
+      </div>
+
+      <!-- 2. Cap / Heading -->
+      <div class="hud-widget" data-widget="heading">
+        <div class="w-title"><span>CAP / HEADING</span><span class="w-drag-hint">⠿</span></div>
+        <div class="w-val w-cyan" id="wCourse">0&deg;</div>
+        <div class="w-sub" id="wCardDir">NORD</div>
+      </div>
+
+      <!-- 3. Météo Visuelle -->
+      <div class="hud-widget" data-widget="weather">
+        <div class="w-title"><span>M&Eacute;T&Oacute; VOL</span><span class="w-drag-hint">⠿</span></div>
+        <div class="weather-row">
+          <div id="wWeatherIcon" class="weather-icon-svg"></div>
+          <div>
+            <div class="w-val w-amber" id="wTemp">-- &deg;C</div>
+            <div class="w-sub" id="wWind">Vent: -- km/h &bull; --</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Vitesse Sol -->
+      <div class="hud-widget" data-widget="speed">
+        <div class="w-title"><span>VITESSE SOL</span><span class="w-drag-hint">⠿</span></div>
+        <div class="w-val" id="wSpeedKmh">0.0 <span class="w-unit">km/h</span></div>
+        <div class="w-sub" id="wSpeedMs">0.0 m/s</div>
+      </div>
+
+      <!-- 5. Batterie KBAT -->
+      <div class="hud-widget" data-widget="battery">
+        <div class="w-title"><span>BATTERIE KARMA</span><span class="w-drag-hint">⠿</span></div>
+        <div class="w-val w-green" id="wBattPct">-- %</div>
+        <div class="w-sub" id="wBattInfo">Temp -- &deg;C &bull; -- V</div>
+      </div>
+
+      <!-- 6. Altitude Sol (AGL) & Attitude -->
+      <div class="hud-widget" data-widget="attitude">
+        <div class="w-title"><span>ALTITUDE SOL (AGL)</span><span class="w-drag-hint">⠿</span></div>
+        <div class="w-val" id="wAlt">0.0 <span class="w-unit">m</span></div>
+        <div class="w-sub w-amber" id="wAtt">ROLL 0.0&deg; | PITCH 0.0&deg;</div>
+      </div>
+    </aside>
+
+    <!-- COLONNE 3 : TRACÉ PROGRESSIF AGRANDI + MODE 3D + ZOOM +/- FONCTIONNEL -->
+    <div class="right-col">
+      <div class="card map-card">
+        <div class="card-header">
+          <span>&#128506; Trac&eacute; Progressif</span>
+          <div class="map-controls-bar">
+            <button class="zoom-btn" id="btnZoomIn" title="Zoomer (+)">+</button>
+            <button class="zoom-btn" id="btnZoomOut" title="Dézoomer (-)">&minus;</button>
+            <button class="btn" id="btnToggle3D" title="Basculer Vue 2D Satellite / Vue 3D Relief Altitude">&#127760; 3D</button>
+            <select class="ctrl-select" id="mapLayerSelect" style="padding:3px 6px; font-size:11px;">
+              <option value="esri">Satellite (Esri)</option>
+              <option value="osm">Carte Rues</option>
+            </select>
+            <button class="btn" id="btnCenterMap" style="padding:3px 8px; font-size:11px;">Centrer</button>
+          </div>
+        </div>
+
+        <div class="map-viewport" id="mapViewport">
+          <div id="map"></div>
+          <canvas id="map3dCanvas"></canvas>
+          <div class="map-overlay-badge" id="mapModeHint">
+            Vue 2D &bull; Utilisez + / &minus; ou la molette pour zoomer
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>&#128202; Statistiques de Vol &amp; Attitude</span>
+          <span id="gpsSourceTag" style="color:#94a3b8; font-size:10px;">LNED / GLPI / ATTD</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Distance</div>
+            <div class="stat-val" id="statDist">0.0 <span class="stat-unit">m</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Dur&eacute;e</div>
+            <div class="stat-val" id="statDur">00:00</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Vitesse Max</div>
+            <div class="stat-val" id="statMaxSpd">0.0 <span class="stat-unit">km/h</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Alt Sol Min / Max</div>
+            <div class="stat-val" id="statAlt">0.0 / 0.0 <span class="stat-unit">m</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Inclinaison (Roll)</div>
+            <div class="stat-val" id="statMaxRoll">0.0 <span class="stat-unit">&deg;</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Tangage (Pitch)</div>
+            <div class="stat-val" id="statMaxPitch">0.0 <span class="stat-unit">&deg;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>&#9889; Temps Forts D&eacute;tect&eacute;s (Clic = Aller au rep&egrave;re)</span>
+        </div>
+        <div class="highlights-list" id="highlightsList">
+          <span style="font-size:11px; color:var(--text-dim);">Chargez vos fichiers CSV ou GPX pour d&eacute;tecter automatiquement les pics.</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- TIMELINE PLAYER -->
+  <footer class="timeline-bar">
+    <div class="player-controls">
+      <button class="btn btn-cyan" id="btnPlayPause">&#9654; Lecture</button>
+      <select class="ctrl-select" id="playbackSpeed">
+        <option value="1">1x</option>
+        <option value="2">2x</option>
+        <option value="4">4x</option>
+        <option value="0.5">0.5x</option>
+      </select>
+      <span id="timeCurrent" style="font-size:12px; min-width:56px;">00:00.0</span>
+      <input type="range" id="timelineSlider" min="0" max="1000" value="0" />
+      <span id="timeTotal" style="font-size:12px; min-width:56px;">00:00.0</span>
+    </div>
+  </footer>
+
+  <!-- MODAL ENREGISTREMENT 4K & TOUS FORMATS -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span>&#127916; Enregistrer Studio Complet (Vidéo + 6 Jauges + Carte)</span>
+        <button class="btn" id="btnCloseExportModal" style="padding:2px 8px;">&#10005;</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label>Mise en page de l'enregistrement</label>
+          <select id="expLayoutMode">
+            <option value="studio_split" selected>Studio Complet (Vidéo + Jauges Côté + Carte + Stats)</option>
+            <option value="hud_fullscreen">Vidéo Plein Écran + 6 Jauges HUD</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label>Résolution de sortie</label>
+          <select id="expResolution">
+            <option value="3840x2160">4K UHD (3840 &times; 2160)</option>
+            <option value="2560x1440">2K QHD (2560 &times; 1440)</option>
+            <option value="1920x1080" selected>Full HD (1920 &times; 1080)</option>
+            <option value="1280x720">HD (1280 &times; 720)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label>Format d'enregistrement</label>
+          <select id="expFormat">
+            <option value="video/webm;codecs=vp9">Vidéo WebM VP9 (.webm)</option>
+            <option value="video/webm;codecs=vp8">Vidéo WebM VP8 (.webm)</option>
+            <option value="video/mp4">Vidéo MP4 H.264 (.mp4)</option>
+            <option value="png_frame">Capture Image PNG 4K/HD (.png)</option>
+            <option value="json_telemetry">Données Télémétrie (.json)</option>
+            <option value="gpx_track">Trace GPS (.gpx)</option>
+            <option value="csv_full">Export CSV Complet (;)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label>Images par seconde (FPS)</label>
+          <select id="expFps">
+            <option value="30" selected>30 FPS (Fluide 1x)</option>
+            <option value="60">60 FPS</option>
+            <option value="24">24 FPS</option>
+          </select>
+        </div>
+
+        <div class="form-field" style="grid-column: span 2;">
+          <label>Nom du fichier</label>
+          <input type="text" id="expFilename" value="Karma_Studio_GH010354" />
+        </div>
+      </div>
+
+      <div class="export-progress-wrap" id="exportProgressWrap">
+        <div style="display:flex; justify-content:space-between; font-size:11px;">
+          <span id="exportStatusText">Préparation...</span>
+          <span id="exportPctText">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="exportProgressFill"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn" id="btnCancelExport">Fermer</button>
+        <button class="btn btn-red" id="btnStartExport">&#9679; Lancer l'enregistrement / Export</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script>
+    // =========================================================================
+    // 1. PARSEUR UNIVERSEL DES FLUX GOPRO KARMA + FICHIERS GPX COMPLETS
+    // =========================================================================
+    function parseGoProKarmaFile(fileName, text) {
+      const cleanText = text.replace(/^\uFEFF/, '').trim();
+      if (!cleanText) return { type: 'EMPTY', points: [] };
+
+      if (fileName.toLowerCase().endsWith('.gpx') || cleanText.startsWith('<?xml') || cleanText.includes('<gpx')) {
+        return parseGpxText(cleanText);
+      }
+
+      const lines = cleanText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) return { type: 'INVALID', points: [] };
+
+      const sep = lines[0].includes(';') ? ';' : ',';
+      const headers = lines[0].split(sep).map(h => h.trim());
+      const upperName = fileName.toUpperCase();
+      const detectTag = (tag, colPrefix) => upperName.includes(`-${tag}.CSV`) || headers.some(h => h.startsWith(colPrefix));
+
+      if (detectTag('ATTD', 'Attitude [rad]')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]);
+          const rollRad = parseFloat(cols[3]), pitchRad = parseFloat(cols[4]), yawRad = parseFloat(cols[5]);
+          if (!Number.isFinite(rollRad) || !Number.isFinite(pitchRad)) continue;
+          points.push({
+            ctsMs: Number.isFinite(ctsMs) ? ctsMs : 0,
+            time: cols[1] || null,
+            rollDeg: rollRad * (180 / Math.PI),
+            pitchDeg: pitchRad * (180 / Math.PI),
+            yawDeg: Number.isFinite(yawRad) ? yawRad * (180 / Math.PI) : 0
+          });
+        }
+        return { type: 'ATTD', points };
+      }
+
+      if (detectTag('ATTR', 'Attitude Target [rad]')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]);
+          const r = parseFloat(cols[3]), p = parseFloat(cols[4]), y = parseFloat(cols[5]);
+          if (Number.isFinite(r)) {
+            points.push({ ctsMs: Number.isFinite(ctsMs) ? ctsMs : 0, rollDeg: r * 180 / Math.PI, pitchDeg: p * 180 / Math.PI, yawDeg: y * 180 / Math.PI });
+          }
+        }
+        return { type: 'ATTR', points };
+      }
+
+      if (detectTag('LNED', 'Local Position NED [m]')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]);
+          const northM = parseFloat(cols[3]), eastM = parseFloat(cols[4]), downM = parseFloat(cols[5]);
+          if (!Number.isFinite(downM)) continue;
+          points.push({
+            ctsMs: Number.isFinite(ctsMs) ? ctsMs : 0,
+            northM: Number.isFinite(northM) ? northM : 0,
+            eastM: Number.isFinite(eastM) ? eastM : 0,
+            altAglM: -downM
+          });
+        }
+        return { type: 'LNED', points };
+      }
+
+      if (detectTag('VFRH', 'VFR HUD [')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]);
+          const gsMs = parseFloat(cols[3]), altM = parseFloat(cols[4]), climbMs = parseFloat(cols[5]), hdgDeg = parseFloat(cols[6]), thrPct = parseFloat(cols[7]);
+          if (Number.isFinite(ctsMs)) {
+            points.push({
+              ctsMs,
+              speedKmh: Number.isFinite(gsMs) ? gsMs * 3.6 : 0,
+              altM: Number.isFinite(altM) ? altM : 0,
+              climbMs: Number.isFinite(climbMs) ? climbMs : 0,
+              headingDeg: Number.isFinite(hdgDeg) ? hdgDeg : 0,
+              throttlePct: Number.isFinite(thrPct) ? thrPct : 0
+            });
+          }
+        }
+        return { type: 'VFRH', points };
+      }
+
+      if (detectTag('KBAT', 'Battery Status [')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]);
+          const currentA = parseFloat(cols[2]), tempC = parseFloat(cols[5]), v1 = parseFloat(cols[6]), pct = parseFloat(cols[16]);
+          if (Number.isFinite(ctsMs)) {
+            points.push({
+              ctsMs,
+              currentA: Number.isFinite(currentA) ? currentA : 0,
+              tempC: Number.isFinite(tempC) ? tempC : 0,
+              voltV: Number.isFinite(v1) ? +(v1 * 4).toFixed(2) : 0,
+              pct: Number.isFinite(pct) ? pct : 0
+            });
+          }
+        }
+        return { type: 'KBAT', points };
+      }
+
+      if (detectTag('SCPR', 'Scaled Pressure [')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]);
+          if (Number.isFinite(ctsMs)) points.push({ ctsMs, pa: parseFloat(cols[3]), tempC: parseFloat(cols[5]) });
+        }
+        return { type: 'SCPR', points };
+      }
+
+      if (detectTag('BPOS', 'Controller [')) {
+        const points = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map(c => c.trim());
+          const ctsMs = parseFloat(cols[0]), lat = parseFloat(cols[2]), lon = parseFloat(cols[3]), alt = parseFloat(cols[4]);
+          if (Number.isFinite(lat) && Number.isFinite(lon)) points.push({ ctsMs: ctsMs || 0, lat, lon, alt: alt || 0 });
+        }
+        return { type: 'BPOS', points };
+      }
+
+      for (const tag of ['CSEN', 'CYTS', 'SIMU', 'SYST']) {
+        if (upperName.includes(`-${tag}.CSV`) || headers.some(h => h.toUpperCase().startsWith(tag))) {
+          return { type: tag, points: lines.slice(1).map((l, idx) => ({ idx, ctsMs: idx * 200 })) };
+        }
+      }
+
+      const isGpri = headers[3] === 'GPS RAW [deg]' && headers[4] === 'GPS RAW [deg]';
+      const isGlpi = headers[3] === 'Position [deg]' && headers[4] === 'Position [deg]';
+
+      let idxLat = 3, idxLon = 4, idxAlt = 5;
+      if (!isGpri && !isGlpi) {
+        const fLat = headers.findIndex(h => /lat/i.test(h));
+        const fLon = headers.findIndex(h => /lon/i.test(h));
+        const fAlt = headers.findIndex(h => /alt/i.test(h));
+        if (fLat >= 0 && fLon >= 0) { idxLat = fLat; idxLon = fLon; idxAlt = fAlt; }
+      }
+
+      const points = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(sep).map(c => c.trim());
+        if (cols.length <= Math.max(idxLat, idxLon)) continue;
+
+        const lat = parseFloat(cols[idxLat]);
+        const lon = parseFloat(cols[idxLon]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        if ((lat === 0 && lon === 0) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+
+        const ctsMs = parseFloat(cols[0]);
+        const alt = idxAlt >= 0 ? parseFloat(cols[idxAlt]) : 0;
+        let speedMs = 0, course = 0, sats = 19;
+
+        if (isGpri) {
+          speedMs = parseFloat(cols[8]);
+          course = parseFloat(cols[9]);
+          sats = parseInt(cols[11], 10) || 19;
+        } else if (isGlpi) {
+          const vx = parseFloat(cols[7]), vy = parseFloat(cols[8]), vz = parseFloat(cols[9]);
+          if (Number.isFinite(vx) && Number.isFinite(vy)) {
+            speedMs = Math.hypot(vx, vy, Number.isFinite(vz) ? vz : 0);
+          }
+          course = parseFloat(cols[10]);
+        }
+
+        points.push({
+          source: isGpri ? 'GPRI' : (isGlpi ? 'GLPI' : 'CSV'),
+          ctsMs: Number.isFinite(ctsMs) ? ctsMs : (i - 1) * 333.33,
+          time: cols[1] || null,
+          lat, lon,
+          altRaw: Number.isFinite(alt) ? alt : 0,
+          speedMs: Number.isFinite(speedMs) ? speedMs : 0,
+          speedKmh: Number.isFinite(speedMs) ? speedMs * 3.6 : 0,
+          course: Number.isFinite(course) ? course : 0,
+          sats
+        });
+      }
+      return { type: isGpri ? 'GPRI' : (isGlpi ? 'GLPI' : 'GPS_GENERIC'), points };
+    }
+
+    // Parseur GPX amélioré (supporte <trkpt>, <rtept>, <wpt>, calcul automatique vitesse & cap si absents)
+    function parseGpxText(xmlText) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'application/xml');
+      let nodes = Array.from(doc.querySelectorAll('trkpt'));
+      if (!nodes.length) nodes = Array.from(doc.querySelectorAll('rtept'));
+      if (!nodes.length) nodes = Array.from(doc.querySelectorAll('wpt'));
+
+      const points = [];
+      let t0 = null;
+      nodes.forEach((pt, idx) => {
+        const lat = parseFloat(pt.getAttribute('lat'));
+        const lon = parseFloat(pt.getAttribute('lon'));
+        const ele = parseFloat(pt.querySelector('ele')?.textContent || '0');
+        const timeStr = pt.querySelector('time')?.textContent || null;
+        let ctsMs = idx * 1000;
+        if (timeStr) {
+          const ms = Date.parse(timeStr);
+          if (!Number.isNaN(ms)) {
+            if (t0 === null) t0 = ms;
+            ctsMs = ms - t0;
+          }
+        }
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          points.push({
+            source: 'GPX',
+            ctsMs,
+            time: timeStr,
+            lat, lon,
+            altRaw: Number.isFinite(ele) ? ele : 0,
+            speedMs: 0,
+            speedKmh: 0,
+            course: 0,
+            sats: 18
+          });
+        }
+      });
+
+      // Calculer vitesse et cap entre points GPX consécutifs
+      for (let i = 1; i < points.length; i++) {
+        const p0 = points[i - 1], p1 = points[i];
+        const dM = haversineMeters(p0.lat, p0.lon, p1.lat, p1.lon);
+        const dtS = Math.max(0.1, (p1.ctsMs - p0.ctsMs) / 1000);
+        p1.speedMs = dM / dtS;
+        p1.speedKmh = p1.speedMs * 3.6;
+        p1.course = computeBearing(p0.lat, p0.lon, p1.lat, p1.lon);
+        if (i === 1) {
+          p0.speedMs = p1.speedMs;
+          p0.speedKmh = p1.speedKmh;
+          p0.course = p1.course;
+        }
+      }
+
+      return { type: 'GPX', points };
+    }
+
+    function computeBearing(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180;
+      const toDeg = r => r * 180 / Math.PI;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    // =========================================================================
+    // 2. STOCKAGE DES FLUX & CALCUL ALTITUDE DE VOL (AGL)
+    // =========================================================================
+    const telemetryStore = {
+      gpri: [], glpi: [], gpx: [], attd: [], attr: [], lned: [], vfrh: [], kbat: [],
+      scpr: [], bpos: [], csen: [], cyts: [], simu: [], syst: [],
+      merged: [],
+      durationMs: 0,
+      sourceLabel: 'GLPI + GPRI',
+      weather: { temp: 11.0, wind: 26, label: 'Orageux / Averses', code: 95 },
+      stats: { distM: 0, maxSpeedKmh: 0, minAlt: 0, maxAlt: 0, maxRoll: 0, maxPitch: 0 },
+      highlights: []
+    };
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lon2 - lon1) / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    function interpSeries(list, targetCts, keys) {
+      const zero = {};
+      keys.forEach(k => zero[k] = 0);
+      if (!list || !list.length) return zero;
+      if (targetCts <= list[0].ctsMs) return { ...zero, ...list[0] };
+      if (targetCts >= list[list.length - 1].ctsMs) return { ...zero, ...list[list.length - 1] };
+
+      let lo = 0, hi = list.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid].ctsMs < targetCts) lo = mid + 1;
+        else hi = mid - 1;
+      }
+      const p1 = list[Math.max(0, lo - 1)];
+      const p2 = list[Math.min(list.length - 1, lo)];
+      const span = p2.ctsMs - p1.ctsMs;
+      const r = span > 0 ? (targetCts - p1.ctsMs) / span : 0;
+
+      const out = { ...zero };
+      keys.forEach(k => {
+        const v1 = Number.isFinite(p1[k]) ? p1[k] : 0;
+        const v2 = Number.isFinite(p2[k]) ? p2[k] : 0;
+        out[k] = v1 + (v2 - v1) * r;
+      });
+      return out;
+    }
+
+    function rebuildMergedTrack() {
+      let baseGps = [];
+      let sourceLabel = 'AUCUNE';
+      if (telemetryStore.glpi.length >= 2) {
+        baseGps = telemetryStore.glpi;
+        sourceLabel = telemetryStore.gpri.length ? 'GLPI + GPRI' : 'GLPI';
+      } else if (telemetryStore.gpri.length >= 2) {
+        baseGps = telemetryStore.gpri;
+        sourceLabel = 'GPRI';
+      } else if (telemetryStore.gpx.length >= 2) {
+        baseGps = telemetryStore.gpx;
+        sourceLabel = 'TRACE GPX';
+      }
+      telemetryStore.sourceLabel = sourceLabel;
+
+      if (baseGps.length < 2) {
+        showToast('Chargez au moins GPRI.csv, GLPI.csv ou un fichier .GPX (min. 2 points).', true);
+        return;
+      }
+
+      const tStart = baseGps[0].ctsMs;
+      const alt0 = baseGps[0].altRaw || 0;
+      let distCum = 0, maxSpd = 0, minAlt = Infinity, maxAlt = -Infinity, maxRoll = 0, maxPitch = 0;
+
+      const merged = baseGps.map((pt, idx) => {
+        if (idx > 0) distCum += haversineMeters(baseGps[idx - 1].lat, baseGps[idx - 1].lon, pt.lat, pt.lon);
+
+        const att = interpSeries(telemetryStore.attd, pt.ctsMs, ['rollDeg', 'pitchDeg', 'yawDeg']);
+        const lned = interpSeries(telemetryStore.lned, pt.ctsMs, ['altAglM', 'northM', 'eastM']);
+        const vfrh = interpSeries(telemetryStore.vfrh, pt.ctsMs, ['altM', 'climbMs', 'speedKmh']);
+        const kbat = interpSeries(telemetryStore.kbat, pt.ctsMs, ['pct', 'tempC', 'voltV', 'currentA']);
+
+        let flightAltM = 0;
+        if (telemetryStore.lned.length > 0) {
+          flightAltM = lned.altAglM;
+        } else if (telemetryStore.vfrh.length > 0) {
+          const vfrh0 = telemetryStore.vfrh[0].altM || 0;
+          flightAltM = vfrh.altM - vfrh0;
+        } else {
+          flightAltM = pt.altRaw - alt0;
+        }
+
+        const relMs = pt.ctsMs - tStart;
+        if (pt.speedKmh > maxSpd) maxSpd = pt.speedKmh;
+        if (flightAltM < minAlt) minAlt = flightAltM;
+        if (flightAltM > maxAlt) maxAlt = flightAltM;
+        if (Math.abs(att.rollDeg) > maxRoll) maxRoll = Math.abs(att.rollDeg);
+        if (Math.abs(att.pitchDeg) > maxPitch) maxPitch = Math.abs(att.pitchDeg);
+
+        return {
+          ...pt,
+          relMs,
+          distCumM: distCum,
+          alt: flightAltM,
+          rollDeg: att.rollDeg,
+          pitchDeg: att.pitchDeg,
+          yawDeg: att.yawDeg,
+          battPct: telemetryStore.kbat.length ? Math.round(kbat.pct) : null,
+          battTemp: telemetryStore.kbat.length ? kbat.tempC.toFixed(1) : null,
+          battVolt: telemetryStore.kbat.length ? kbat.voltV.toFixed(2) : null
+        };
+      });
+
+      telemetryStore.attd.forEach(a => {
+        if (Math.abs(a.rollDeg) > maxRoll) maxRoll = Math.abs(a.rollDeg);
+        if (Math.abs(a.pitchDeg) > maxPitch) maxPitch = Math.abs(a.pitchDeg);
+      });
+
+      telemetryStore.merged = merged;
+      telemetryStore.durationMs = Math.max(1000, merged[merged.length - 1].relMs);
+      telemetryStore.stats = {
+        distM: distCum,
+        maxSpeedKmh: maxSpd,
+        minAlt: Number.isFinite(minAlt) ? minAlt : 0,
+        maxAlt: Number.isFinite(maxAlt) ? maxAlt : 0,
+        maxRoll,
+        maxPitch
+      };
+
+      detectHighlights(merged);
+      updateDashboardUI(sourceLabel);
+      initProgressiveMap(merged);
+      fetchWeatherForPoint(merged[0].lat, merged[0].lon);
+      seekToMs(0);
+
+      const altSrc = telemetryStore.lned.length ? 'LNED (-Down)' : (telemetryStore.vfrh.length ? 'VFRH relatif' : 'Alt. relative GPX/GPS');
+      showToast(`Trace prête (${sourceLabel}) • ${merged.length} points • Altitude via ${altSrc}.`);
+    }
+
+    function detectHighlights(merged) {
+      const hl = [];
+      if (!merged.length) return;
+      let bestSpd = merged[0];
+      merged.forEach(p => { if (p.speedKmh > bestSpd.speedKmh) bestSpd = p; });
+      if (bestSpd.speedKmh > 1) {
+        hl.push({ label: `Pointe ${bestSpd.speedKmh.toFixed(1)} km/h (${formatTime(bestSpd.relMs)})`, relMs: bestSpd.relMs, type: 'Vitesse Max' });
+      }
+      let bestAlt = merged[0];
+      merged.forEach(p => { if (p.alt > bestAlt.alt) bestAlt = p; });
+      hl.push({ label: `Alt max ${bestAlt.alt.toFixed(1)} m (${formatTime(bestAlt.relMs)})`, relMs: bestAlt.relMs, type: 'Altitude Max' });
+      if (telemetryStore.attd.length > 0) {
+        let bestRoll = merged[0];
+        merged.forEach(p => { if (Math.abs(p.rollDeg) > Math.abs(bestRoll.rollDeg)) bestRoll = p; });
+        hl.push({ label: `Roll ${Math.abs(bestRoll.rollDeg).toFixed(1)}° (${formatTime(bestRoll.relMs)})`, relMs: bestRoll.relMs, type: 'Inclinaison Max' });
+      }
+      telemetryStore.highlights = hl;
+      const container = document.getElementById('highlightsList');
+      container.innerHTML = '';
+      hl.forEach(item => {
+        const b = document.createElement('button');
+        b.className = 'hl-btn';
+        b.textContent = item.label;
+        b.onclick = () => seekToMs(item.relMs);
+        container.appendChild(b);
+      });
+    }
+
+    // =========================================================================
+    // 3. MÉTÉO VISUELLE
+    // =========================================================================
+    function getWeatherVisual(code) {
+      if (code === 0 || code === 1) {
+        return {
+          type: 'sun', label: 'Soleil',
+          svg: `<svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="18" r="7" fill="#f59e0b"/><g stroke="#fbbf24" stroke-width="2" stroke-linecap="round"><line x1="18" y1="3" x2="18" y2="7"/><line x1="18" y1="29" x2="18" y2="33"/><line x1="3" y1="18" x2="7" y2="18"/><line x1="29" y1="18" x2="33" y2="18"/><line x1="7.4" y1="7.4" x2="10.2" y2="10.2"/><line x1="25.8" y1="25.8" x2="28.6" y2="28.6"/><line x1="28.6" y1="7.4" x2="25.8" y2="10.2"/><line x1="10.2" y1="25.8" x2="7.4" y2="28.6"/></g></svg>`
+        };
+      }
+      if (code === 2 || code === 3) {
+        return {
+          type: 'cloud', label: code === 2 ? 'Éclaircies' : 'Nuageux',
+          svg: `<svg viewBox="0 0 36 36" fill="none"><circle cx="12" cy="13" r="5" fill="#fbbf24"/><path d="M12 27h14a5 5 0 0 0 .5-9.97A7 7 0 0 0 13.2 15 4.5 4.5 0 0 0 12 27Z" fill="#cbd5e1"/></svg>`
+        };
+      }
+      if (code >= 95) {
+        return {
+          type: 'storm', label: 'Orageux / Averses',
+          svg: `<svg viewBox="0 0 36 36" fill="none"><circle cx="11" cy="11" r="4" fill="#fbbf24"/><path d="M11 22h15a4.5 4.5 0 0 0 .5-8.97A6.5 6.5 0 0 0 14 11a4 4 0 0 0-3 11Z" fill="#94a3b8"/><polygon points="19,18 14,26 18,26 16,33 23,24 19,24" fill="#f59e0b"/><line x1="11" y1="25" x2="9" y2="30" stroke="#38bdf8" stroke-width="2"/><line x1="25" y1="25" x2="23" y2="30" stroke="#38bdf8" stroke-width="2"/></svg>`
+        };
+      }
+      return {
+        type: 'rain', label: code <= 48 ? 'Brouillard' : 'Pluie',
+        svg: `<svg viewBox="0 0 36 36" fill="none"><path d="M11 21h15a4.5 4.5 0 0 0 .5-8.97A6.5 6.5 0 0 0 14 10a4 4 0 0 0-3 11Z" fill="#94a3b8"/><g stroke="#38bdf8" stroke-width="2" stroke-linecap="round"><line x1="14" y1="25" x2="12" y2="30"/><line x1="20" y1="25" x2="18" y2="30"/><line x1="26" y1="25" x2="24" y2="30"/></g></svg>`
+      };
+    }
+
+    document.getElementById('wWeatherIcon').innerHTML = getWeatherVisual(95).svg;
+
+    async function fetchWeatherForPoint(lat, lon) {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,wind_speed_10m,weather_code&timezone=auto`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        const cur = data.current;
+        if (!cur) return;
+        const vis = getWeatherVisual(cur.weather_code);
+        telemetryStore.weather = { temp: cur.temperature_2m, wind: Math.round(cur.wind_speed_10m), label: vis.label, code: cur.weather_code };
+        document.getElementById('wWeatherIcon').innerHTML = vis.svg;
+        document.getElementById('wTemp').textContent = `${cur.temperature_2m.toFixed(1)} °C`;
+        document.getElementById('wWind').textContent = `Vent ${cur.wind_speed_10m.toFixed(0)} km/h • ${vis.label}`;
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 4. CARTE PROGRESSIVE 2D + VUE 3D RELIEF + BOUTONS ZOOM +/- FONCTIONNELS
+    // =========================================================================
+    const esriTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Esri Satellite', maxZoom: 20, crossOrigin: true
+    });
+    const osmTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: 'OpenStreetMap', maxZoom: 20, crossOrigin: true
+    });
+
+    const map = L.map('map', { zoomControl: false, layers: [esriTiles] }).setView([50.7145, 3.2159], 17);
+    let fullGhostLine = null, activeTrackLine = null, droneMarker = null;
+
+    // État Vue 3D avec Plan Satellite / Carte au Sol
+    let is3DMode = false;
+    let zoom3D = 1.0;
+    let yaw3D = -0.55;   // rotation horizontale en radians
+    let pitch3D = 0.62;  // inclinaison perspective 3D
+    let drag3D = false, lastX3D = 0, lastY3D = 0;
+
+    // Cache des tuiles satellite/OSM pour le sol en vue 3D
+    const groundTileCache = new Map();
+    function getGroundTile(layerType, z, x, y) {
+      const key = `${layerType}_${z}_${x}_${y}`;
+      if (groundTileCache.has(key)) return groundTileCache.get(key);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const entry = { img, loaded: false };
+      img.onload = () => {
+        entry.loaded = true;
+        if (is3DMode) render3DTrack(currentMs);
+      };
+      img.src = layerType === 'osm'
+        ? `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
+        : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+      groundTileCache.set(key, entry);
+      return entry;
+    }
+
+    // Dessiner une image texturée sur un quadrilatère 2D (subdivision triangulaire affine sans couture)
+    function drawTexturedQuad(ctx, img, p00, p10, p11, p01, steps = 4) {
+      const w = img.width || 256, h = img.height || 256;
+      const lerpPt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+      function drawTri(d0, d1, d2, s0, s1, s2) {
+        // Légère expansion de 0.6px depuis le centroïde pour supprimer les micro-fentes entre triangles
+        const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
+        const padPt = (p) => {
+          const dx = p.x - cx, dy = p.y - cy, len = Math.hypot(dx, dy) || 1;
+          return { x: p.x + (dx / len) * 0.65, y: p.y + (dy / len) * 0.65 };
+        };
+        const e0 = padPt(d0), e1 = padPt(d1), e2 = padPt(d2);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(e0.x, e0.y);
+        ctx.lineTo(e1.x, e1.y);
+        ctx.lineTo(e2.x, e2.y);
+        ctx.closePath();
+        ctx.clip();
+
+        const denom = (s0.u - s2.u) * (s1.v - s2.v) - (s1.u - s2.u) * (s0.v - s2.v);
+        if (Math.abs(denom) > 1e-6) {
+          const a = ((d0.x - d2.x) * (s1.v - s2.v) - (d1.x - d2.x) * (s0.v - s2.v)) / denom;
+          const b = ((d0.y - d2.y) * (s1.v - s2.v) - (d1.y - d2.y) * (s0.v - s2.v)) / denom;
+          const c = ((d1.x - d2.x) * (s0.u - s2.u) - (d0.x - d2.x) * (s1.u - s2.u)) / denom;
+          const d = ((d1.y - d2.y) * (s0.u - s2.u) - (d0.y - d2.y) * (s1.u - s2.u)) / denom;
+          const e = d2.x - a * s2.u - c * s2.v;
+          const f = d2.y - b * s2.u - d * s2.v;
+          ctx.transform(a, b, c, d, e, f);
+          ctx.drawImage(img, 0, 0);
+        }
+        ctx.restore();
+      }
+
+      for (let iy = 0; iy < steps; iy++) {
+        const v0 = iy / steps, v1 = (iy + 1) / steps;
+        const left0 = lerpPt(p00, p01, v0), right0 = lerpPt(p10, p11, v0);
+        const left1 = lerpPt(p00, p01, v1), right1 = lerpPt(p10, p11, v1);
+        for (let ix = 0; ix < steps; ix++) {
+          const u0 = ix / steps, u1 = (ix + 1) / steps;
+          const q00 = lerpPt(left0, right0, u0), q10 = lerpPt(left0, right0, u1);
+          const q11 = lerpPt(left1, right1, u1), q01 = lerpPt(left1, right1, u0);
+          const t00 = { u: u0 * w, v: v0 * h }, t10 = { u: u1 * w, v: v0 * h };
+          const t11 = { u: u1 * w, v: v1 * h }, t01 = { u: u0 * w, v: v1 * h };
+          drawTri(q00, q10, q11, t00, t10, t11);
+          drawTri(q00, q11, q01, t00, t11, t01);
+        }
+      }
+    }
+
+    const mapDiv = document.getElementById('map');
+    const canvas3D = document.getElementById('map3dCanvas');
+    const ctx3D = canvas3D.getContext('2d');
+    const btnToggle3D = document.getElementById('btnToggle3D');
+    const mapModeHint = document.getElementById('mapModeHint');
+
+    // Boutons + et - qui fonctionnent aussi bien en 2D qu'en 3D !
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      if (is3DMode) {
+        zoom3D = Math.min(5.0, zoom3D * 1.25);
+        render3DTrack(currentMs);
+      } else {
+        map.zoomIn(1);
+      }
+    });
+
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      if (is3DMode) {
+        zoom3D = Math.max(0.35, zoom3D / 1.25);
+        render3DTrack(currentMs);
+      } else {
+        map.zoomOut(1);
+      }
+    });
+
+    document.getElementById('btnCenterMap').addEventListener('click', () => {
+      if (is3DMode) {
+        zoom3D = 1.0;
+        yaw3D = -0.55;
+        pitch3D = 0.62;
+        render3DTrack(currentMs);
+      } else if (fullGhostLine) {
+        map.fitBounds(fullGhostLine.getBounds(), { padding: [24, 24] });
+      }
+    });
+
+    btnToggle3D.addEventListener('click', () => {
+      is3DMode = !is3DMode;
+      btnToggle3D.classList.toggle('active-toggle', is3DMode);
+      if (is3DMode) {
+        mapDiv.style.display = 'none';
+        canvas3D.style.display = 'block';
+        mapModeHint.textContent = 'Vue 3D Satellite • Glissez pour pivoter | + / − ou molette pour zoomer';
+        resize3DCanvas();
+        render3DTrack(currentMs);
+      } else {
+        canvas3D.style.display = 'none';
+        mapDiv.style.display = 'block';
+        mapModeHint.textContent = 'Vue 2D • Utilisez + / − ou la molette pour zoomer';
+        setTimeout(() => map.invalidateSize(), 40);
+      }
+    });
+
+    function resize3DCanvas() {
+      const rect = document.getElementById('mapViewport').getBoundingClientRect();
+      canvas3D.width = Math.max(300, Math.round(rect.width * (window.devicePixelRatio || 1)));
+      canvas3D.height = Math.max(250, Math.round(rect.height * (window.devicePixelRatio || 1)));
+    }
+    window.addEventListener('resize', () => {
+      if (is3DMode) { resize3DCanvas(); render3DTrack(currentMs); }
+      else map.invalidateSize();
+    });
+
+    // Interaction souris + molette sur la carte 3D
+    canvas3D.addEventListener('mousedown', (e) => {
+      drag3D = true; lastX3D = e.clientX; lastY3D = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!drag3D || !is3DMode) return;
+      yaw3D += (e.clientX - lastX3D) * 0.008;
+      pitch3D = Math.max(0.2, Math.min(1.25, pitch3D + (e.clientY - lastY3D) * 0.006));
+      lastX3D = e.clientX; lastY3D = e.clientY;
+      render3DTrack(currentMs);
+    });
+    window.addEventListener('mouseup', () => { drag3D = false; });
+    canvas3D.addEventListener('wheel', (e) => {
+      if (!is3DMode) return;
+      e.preventDefault();
+      zoom3D = e.deltaY < 0 ? Math.min(5.0, zoom3D * 1.12) : Math.max(0.35, zoom3D / 1.12);
+      render3DTrack(currentMs);
+    }, { passive: false });
+
+    function render3DTrack(relMs) {
+      if (!is3DMode) return;
+      if (!canvas3D.width) resize3DCanvas();
+      const W = canvas3D.width, H = canvas3D.height;
+      ctx3D.clearRect(0, 0, W, H);
+
+      // Fond ciel/horizon 3D
+      const bg = ctx3D.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#071122');
+      bg.addColorStop(1, '#0d1b33');
+      ctx3D.fillStyle = bg;
+      ctx3D.fillRect(0, 0, W, H);
+
+      const list = telemetryStore.merged;
+      if (!list.length) {
+        ctx3D.fillStyle = '#7c92b2';
+        ctx3D.font = 'bold 14px sans-serif';
+        ctx3D.textAlign = 'center';
+        ctx3D.fillText('Chargez un fichier CSV ou GPX pour visualiser le vol en 3D', W / 2, H / 2);
+        return;
+      }
+
+      // Centre géographique en mètres locaux (X = Est, Y = Nord, Z = Altitude AGL)
+      const lat0 = list.reduce((a, p) => a + p.lat, 0) / list.length;
+      const lon0 = list.reduce((a, p) => a + p.lon, 0) / list.length;
+      const mPerLat = 111320;
+      const mPerLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+
+      let maxSpan = 10;
+      const localPts = list.map(p => {
+        const x = (p.lon - lon0) * mPerLon;
+        const y = (p.lat - lat0) * mPerLat;
+        const z = Math.max(0, p.alt);
+        maxSpan = Math.max(maxSpan, Math.abs(x), Math.abs(y), z);
+        return { ...p, lx: x, ly: y, lz: z };
+      });
+
+      const scale = (Math.min(W, H) * 0.36 / maxSpan) * zoom3D;
+      const cx = W / 2, cy = H * 0.62;
+
+      const project3D = (lx, ly, lz) => {
+        const rx = lx * Math.cos(yaw3D) - ly * Math.sin(yaw3D);
+        const ry = lx * Math.sin(yaw3D) + ly * Math.cos(yaw3D);
+        const sx = cx + rx * scale;
+        const sy = cy + ry * scale * Math.sin(pitch3D) - lz * scale * Math.cos(pitch3D) * 1.4;
+        return { x: sx, y: sy };
+      };
+
+      // --- PLAN SATELLITE / CARTE RUES PROJETÉ EN 3D AU SOL (Z = 0) ---
+      const layerType = document.getElementById('mapLayerSelect').value || 'esri';
+      const tileZoom = maxSpan > 450 ? 16 : (maxSpan > 180 ? 17 : 18);
+      const nTiles = Math.pow(2, tileZoom);
+      const lonToTileFloat = (lon) => ((lon + 180) / 360) * nTiles;
+      const latToTileFloat = (lat) => {
+        const rad = lat * Math.PI / 180;
+        return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * nTiles;
+      };
+      const tileXToLon = (tx) => (tx / nTiles) * 360 - 180;
+      const tileYToLat = (ty) => {
+        const n = Math.PI - (2 * Math.PI * ty) / nTiles;
+        return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+      };
+
+      const centerTx = Math.floor(lonToTileFloat(lon0));
+      const centerTy = Math.floor(latToTileFloat(lat0));
+      const tileRadius = maxSpan > 300 ? 3 : 2;
+
+      for (let dx = -tileRadius; dx <= tileRadius; dx++) {
+        for (let dy = -tileRadius; dy <= tileRadius; dy++) {
+          const tx = centerTx + dx;
+          const ty = centerTy + dy;
+          if (tx < 0 || ty < 0 || tx >= nTiles || ty >= nTiles) continue;
+          const entry = getGroundTile(layerType, tileZoom, tx, ty);
+          if (!entry.loaded) continue;
+
+          // Coins géographiques de la tuile (Nord-Ouest = 00, Nord-Est = 10, Sud-Est = 11, Sud-Ouest = 01)
+          const lonW = tileXToLon(tx), lonE = tileXToLon(tx + 1);
+          const latN = tileYToLat(ty), latS = tileYToLat(ty + 1);
+
+          const p00 = project3D((lonW - lon0) * mPerLon, (latN - lat0) * mPerLat, 0);
+          const p10 = project3D((lonE - lon0) * mPerLon, (latN - lat0) * mPerLat, 0);
+          const p11 = project3D((lonE - lon0) * mPerLon, (latS - lat0) * mPerLat, 0);
+          const p01 = project3D((lonW - lon0) * mPerLon, (latS - lat0) * mPerLat, 0);
+
+          drawTexturedQuad(ctx3D, entry.img, p00, p10, p11, p01, 3);
+        }
+      }
+
+      // Légère grille de repère au-dessus du plan satellite (altitude 0 m)
+      ctx3D.strokeStyle = 'rgba(24, 210, 255, 0.16)';
+      ctx3D.lineWidth = 1;
+      const gridStep = Math.max(10, Math.round(maxSpan / 4));
+      for (let g = -gridStep * 3; g <= gridStep * 3; g += gridStep) {
+        const a1 = project3D(g, -gridStep * 3, 0), a2 = project3D(g, gridStep * 3, 0);
+        ctx3D.beginPath(); ctx3D.moveTo(a1.x, a1.y); ctx3D.lineTo(a2.x, a2.y); ctx3D.stroke();
+        const b1 = project3D(-gridStep * 3, g, 0), b2 = project3D(gridStep * 3, g, 0);
+        ctx3D.beginPath(); ctx3D.moveTo(b1.x, b1.y); ctx3D.lineTo(b2.x, b2.y); ctx3D.stroke();
+      }
+
+      // Ombre complète au sol (Z = 0)
+      ctx3D.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx3D.lineWidth = 3;
+      ctx3D.beginPath();
+      localPts.forEach((p, idx) => {
+        const pr = project3D(p.lx, p.ly, 0);
+        if (idx === 0) ctx3D.moveTo(pr.x, pr.y); else ctx3D.lineTo(pr.x, pr.y);
+      });
+      ctx3D.stroke();
+
+      // Trajectoire complète fantôme en 3D
+      ctx3D.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx3D.lineWidth = 1.5;
+      ctx3D.setLineDash([4, 4]);
+      ctx3D.beginPath();
+      localPts.forEach((p, idx) => {
+        const pr = project3D(p.lx, p.ly, p.lz);
+        if (idx === 0) ctx3D.moveTo(pr.x, pr.y); else ctx3D.lineTo(pr.x, pr.y);
+      });
+      ctx3D.stroke();
+      ctx3D.setLineDash([]);
+
+      // Rideau vertical d'altitude + tracé actif cyan jusqu'à relMs
+      let activePt = localPts[0];
+      ctx3D.strokeStyle = '#18d2ff';
+      ctx3D.lineWidth = 3.5;
+      ctx3D.beginPath();
+      localPts.forEach((p, idx) => {
+        if (p.relMs > relMs) return;
+        activePt = p;
+        const pAir = project3D(p.lx, p.ly, p.lz);
+        if (idx === 0) ctx3D.moveTo(pAir.x, pAir.y); else ctx3D.lineTo(pAir.x, pAir.y);
+      });
+      ctx3D.stroke();
+
+      // Ligne verticale d'altitude entre le sol et le drone actuel
+      const curAir = project3D(activePt.lx, activePt.ly, activePt.lz);
+      const curGnd = project3D(activePt.lx, activePt.ly, 0);
+      ctx3D.strokeStyle = '#f59e0b';
+      ctx3D.lineWidth = 2;
+      ctx3D.setLineDash([3, 3]);
+      ctx3D.beginPath(); ctx3D.moveTo(curGnd.x, curGnd.y); ctx3D.lineTo(curAir.x, curAir.y); ctx3D.stroke();
+      ctx3D.setLineDash([]);
+
+      // Point au sol
+      ctx3D.fillStyle = '#f59e0b';
+      ctx3D.beginPath(); ctx3D.arc(curGnd.x, curGnd.y, 4.5, 0, Math.PI * 2); ctx3D.fill();
+
+      // Drone en vol 3D + étiquette altitude lisible sur fond sombre
+      ctx3D.fillStyle = '#f59e0b';
+      ctx3D.strokeStyle = '#ffffff';
+      ctx3D.lineWidth = 2.5;
+      ctx3D.beginPath(); ctx3D.arc(curAir.x, curAir.y, 7, 0, Math.PI * 2); ctx3D.fill(); ctx3D.stroke();
+
+      const altTxt = `Alt: ${activePt.alt.toFixed(1)} m`;
+      ctx3D.font = 'bold 12px sans-serif';
+      const txtW = ctx3D.measureText(altTxt).width;
+      ctx3D.fillStyle = 'rgba(7, 14, 27, 0.85)';
+      ctx3D.beginPath();
+      ctx3D.roundRect(curAir.x + 8, curAir.y - 10, txtW + 10, 20, 5);
+      ctx3D.fill();
+      ctx3D.fillStyle = '#ffffff';
+      ctx3D.textAlign = 'left';
+      ctx3D.fillText(altTxt, curAir.x + 13, curAir.y + 4);
+    }
+
+    document.getElementById('mapLayerSelect').addEventListener('change', (e) => {
+      if (e.target.value === 'esri') { map.removeLayer(osmTiles); map.addLayer(esriTiles); }
+      else { map.removeLayer(esriTiles); map.addLayer(osmTiles); }
+      if (is3DMode) render3DTrack(currentMs);
+    });
+
+    function initProgressiveMap(merged) {
+      if (fullGhostLine) map.removeLayer(fullGhostLine);
+      if (activeTrackLine) map.removeLayer(activeTrackLine);
+      if (droneMarker) map.removeLayer(droneMarker);
+
+      const allLatLngs = merged.map(p => [p.lat, p.lon]);
+      fullGhostLine = L.polyline(allLatLngs, { color: '#64748b', weight: 2, dashArray: '4,6', opacity: 0.5 }).addTo(map);
+      activeTrackLine = L.polyline([allLatLngs[0]], { color: '#18d2ff', weight: 4, opacity: 0.95 }).addTo(map);
+      droneMarker = L.circleMarker(allLatLngs[0], {
+        radius: 7, fillColor: '#f59e0b', color: '#ffffff', weight: 2, fillOpacity: 1
+      }).addTo(map);
+      map.fitBounds(fullGhostLine.getBounds(), { padding: [24, 24] });
+      if (is3DMode) render3DTrack(0);
+    }
+
+    function updateProgressiveMap(relMs, currentLatLng) {
+      if (is3DMode) {
+        render3DTrack(relMs);
+        return;
+      }
+      if (!activeTrackLine || !telemetryStore.merged.length) return;
+      const trail = [];
+      for (const p of telemetryStore.merged) {
+        if (p.relMs <= relMs) trail.push([p.lat, p.lon]);
+        else break;
+      }
+      trail.push(currentLatLng);
+      activeTrackLine.setLatLngs(trail);
+      if (droneMarker) droneMarker.setLatLng(currentLatLng);
+    }
+
+    // =========================================================================
+    // 5. JAUGES SUR LE CÔTÉ (ET BASCULABLES SUR LA VIDÉO SI SOUHAITÉ)
+    // =========================================================================
+    const hudStage = document.getElementById('hudStage');
+    const gaugesSidebar = document.getElementById('gaugesSidebar');
+    const videoEl = document.getElementById('videoPreview');
+    let gaugesDockedOnSide = true;
+
+    function toggleGaugesDock() {
+      gaugesDockedOnSide = !gaugesDockedOnSide;
+      const widgets = Array.from(document.querySelectorAll('.hud-widget'));
+      const workspace = document.getElementById('mainWorkspace');
+
+      if (gaugesDockedOnSide) {
+        gaugesSidebar.style.display = 'flex';
+        workspace.style.gridTemplateColumns = '1.65fr 172px 1.15fr';
+        widgets.forEach(w => {
+          w.classList.remove('floating-on-video');
+          w.style.top = ''; w.style.left = ''; w.style.bottom = ''; w.style.right = '';
+          gaugesSidebar.appendChild(w);
+        });
+      } else {
+        gaugesSidebar.style.display = 'none';
+        workspace.style.gridTemplateColumns = '1.75fr 1.15fr';
+        const defaults = {
+          chrono:   { top: '14px', left: '14px', bottom: 'auto', right: 'auto' },
+          heading:  { top: '14px', left: '185px', bottom: 'auto', right: 'auto' },
+          weather:  { top: '14px', left: 'auto', bottom: 'auto', right: '14px' },
+          speed:    { top: 'auto', left: '14px', bottom: '14px', right: 'auto' },
+          battery:  { top: 'auto', left: '185px', bottom: '14px', right: 'auto' },
+          attitude: { top: 'auto', left: 'auto', bottom: '14px', right: '14px' }
+        };
+        widgets.forEach(w => {
+          w.classList.add('floating-on-video');
+          const pos = defaults[w.dataset.widget] || { top: '14px', left: '14px' };
+          Object.assign(w.style, pos);
+          hudStage.appendChild(w);
+        });
+      }
+      setTimeout(() => {
+        if (is3DMode) { resize3DCanvas(); render3DTrack(currentMs); }
+        else map.invalidateSize();
+      }, 60);
+    }
+
+    document.getElementById('btnToggleGaugeDock').addEventListener('click', toggleGaugesDock);
+
+    function enableDragging() {
+      document.querySelectorAll('.hud-widget').forEach(w => {
+        let dragging = false, offsetX = 0, offsetY = 0;
+        w.addEventListener('mousedown', (e) => {
+          if (gaugesDockedOnSide) return;
+          dragging = true;
+          const stageRect = hudStage.getBoundingClientRect();
+          const wRect = w.getBoundingClientRect();
+          offsetX = e.clientX - wRect.left;
+          offsetY = e.clientY - wRect.top;
+          w.style.bottom = 'auto'; w.style.right = 'auto';
+          w.style.left = `${wRect.left - stageRect.left}px`;
+          w.style.top = `${wRect.top - stageRect.top}px`;
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (!dragging || gaugesDockedOnSide) return;
+          const stageRect = hudStage.getBoundingClientRect();
+          let nx = Math.max(6, Math.min(e.clientX - stageRect.left - offsetX, stageRect.width - w.offsetWidth - 6));
+          let ny = Math.max(6, Math.min(e.clientY - stageRect.top - offsetY, stageRect.height - w.offsetHeight - 6));
+          w.style.left = `${nx}px`; w.style.top = `${ny}px`;
+        });
+        window.addEventListener('mouseup', () => { dragging = false; });
+      });
+    }
+    enableDragging();
+
+    document.getElementById('btnResetLayout').addEventListener('click', () => {
+      if (!gaugesDockedOnSide) toggleGaugesDock();
+    });
+
+    function applyHudPreset() {
+      const preset = document.getElementById('hudPreset').value;
+      const showAll = preset === 'full';
+      const isMinimal = preset === 'minimal';
+      document.querySelector('[data-widget="heading"]').classList.toggle('hidden-widget', isMinimal);
+      document.querySelector('[data-widget="weather"]').classList.toggle('hidden-widget', isMinimal);
+      document.querySelector('[data-widget="battery"]').classList.toggle('hidden-widget', !showAll);
+    }
+    document.getElementById('hudPreset').addEventListener('change', applyHudPreset);
+
+    function degToCardinal(deg) {
+      const dirs = ['NORD', 'NE', 'EST', 'SE', 'SUD', 'SO', 'OUEST', 'NO'];
+      return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+    }
+
+    function updateHudWidgets(pt) {
+      document.getElementById('wSats').textContent = pt.sats || 19;
+      document.getElementById('wTime').textContent = formatTime(pt.relMs);
+      document.getElementById('wDist').textContent = Math.round(pt.distCumM || 0);
+      document.getElementById('wCourse').innerHTML = `${Math.round(pt.course)}&deg;`;
+      document.getElementById('wCardDir').textContent = degToCardinal(pt.course);
+      document.getElementById('wSpeedKmh').innerHTML = `${pt.speedKmh.toFixed(1)} <span class="w-unit">km/h</span>`;
+      document.getElementById('wSpeedMs').textContent = `${pt.speedMs.toFixed(1)} m/s`;
+      document.getElementById('wAlt').innerHTML = `${pt.alt.toFixed(1)} <span class="w-unit">m</span>`;
+      document.getElementById('wAtt').innerHTML = `ROLL ${pt.rollDeg.toFixed(1)}&deg; | PITCH ${pt.pitchDeg.toFixed(1)}&deg;`;
+
+      if (pt.battPct !== null) {
+        document.getElementById('wBattPct').textContent = `${pt.battPct} %`;
+        document.getElementById('wBattInfo').innerHTML = `Temp ${pt.battTemp} &deg;C &bull; ${pt.battVolt} V`;
+      } else {
+        document.getElementById('wBattPct').textContent = `-- %`;
+        document.getElementById('wBattInfo').textContent = `Source GPX / GPS`;
+      }
+    }
+
+    // =========================================================================
+    // 6. LECTURE & SYNCHRONISATION
+    // =========================================================================
+    let isPlaying = false, currentMs = 0, lastRafTime = null;
+
+    function seekToMs(ms) {
+      currentMs = Math.max(0, Math.min(ms, telemetryStore.durationMs || 0));
+      document.getElementById('timelineSlider').value = telemetryStore.durationMs > 0
+        ? Math.round((currentMs / telemetryStore.durationMs) * 1000) : 0;
+      document.getElementById('timeCurrent').textContent = formatTime(currentMs);
+
+      if (videoEl.src && Number.isFinite(videoEl.duration)) {
+        const targetSec = currentMs / 1000;
+        if (Math.abs(videoEl.currentTime - targetSec) > 0.15) {
+          videoEl.currentTime = Math.min(targetSec, videoEl.duration);
+        }
+      }
+
+      const pt = getPointAtRelMs(currentMs);
+      if (pt) {
+        updateHudWidgets(pt);
+        updateProgressiveMap(currentMs, [pt.lat, pt.lon]);
+      }
+    }
+
+    function getPointAtRelMs(relMs) {
+      const list = telemetryStore.merged;
+      if (!list.length) return null;
+      if (relMs <= list[0].relMs) return list[0];
+      if (relMs >= list[list.length - 1].relMs) return list[list.length - 1];
+      let lo = 0, hi = list.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid].relMs < relMs) lo = mid + 1;
+        else hi = mid - 1;
+      }
+      const p1 = list[Math.max(0, lo - 1)];
+      const p2 = list[Math.min(list.length - 1, lo)];
+      const span = p2.ctsMs - p1.ctsMs;
+      const r = span > 0 ? (relMs - p1.ctsMs) / span : 0;
+      return {
+        ...p1, relMs,
+        lat: p1.lat + (p2.lat - p1.lat) * r,
+        lon: p1.lon + (p2.lon - p1.lon) * r,
+        alt: p1.alt + (p2.alt - p1.alt) * r,
+        speedMs: p1.speedMs + (p2.speedMs - p1.speedMs) * r,
+        speedKmh: p1.speedKmh + (p2.speedKmh - p1.speedKmh) * r,
+        rollDeg: p1.rollDeg + (p2.rollDeg - p1.rollDeg) * r,
+        pitchDeg: p1.pitchDeg + (p2.pitchDeg - p1.pitchDeg) * r,
+        distCumM: p1.distCumM + (p2.distCumM - p1.distCumM) * r
+      };
+    }
+
+    function playbackLoop(now) {
+      if (!isPlaying) return;
+      if (lastRafTime !== null) {
+        const speed = parseFloat(document.getElementById('playbackSpeed').value) || 1;
+        const dt = (now - lastRafTime) * speed;
+        if (currentMs + dt >= telemetryStore.durationMs) {
+          seekToMs(telemetryStore.durationMs);
+          togglePlay(false);
+          return;
+        }
+        seekToMs(currentMs + dt);
+      }
+      lastRafTime = now;
+      requestAnimationFrame(playbackLoop);
+    }
+
+    function togglePlay(forceState) {
+      isPlaying = typeof forceState === 'boolean' ? forceState : !isPlaying;
+      document.getElementById('btnPlayPause').innerHTML = isPlaying ? '&#9208; Pause' : '&#9654; Lecture';
+      if (isPlaying) {
+        lastRafTime = null;
+        if (videoEl.src) {
+          videoEl.playbackRate = parseFloat(document.getElementById('playbackSpeed').value) || 1;
+          videoEl.play().catch(() => {});
+        }
+        requestAnimationFrame(playbackLoop);
+      } else if (videoEl.src) {
+        videoEl.pause();
+      }
+    }
+
+    document.getElementById('btnPlayPause').addEventListener('click', () => {
+      if (!telemetryStore.merged.length) { showToast('Chargez d’abord vos CSV ou GPX.', true); return; }
+      togglePlay();
+    });
+    document.getElementById('timelineSlider').addEventListener('input', (e) => {
+      seekToMs((parseInt(e.target.value, 10) / 1000) * telemetryStore.durationMs);
+    });
+
+    // =========================================================================
+    // 7. IMPORT CSV KARMA & FICHIERS GPX
+    // =========================================================================
+    async function handleTelemetryFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      for (const file of files) {
+        const text = await file.text();
+        const parsed = parseGoProKarmaFile(file.name, text);
+        const t = parsed.type;
+        if (t === 'GPX') {
+          telemetryStore.gpx = parsed.points;
+          // Si on importe un GPX seul, on efface d'anciennes traces CSV pour éviter un mélange involontaire
+          if (files.length === 1) {
+            telemetryStore.glpi = [];
+            telemetryStore.gpri = [];
+          }
+        }
+        else if (t === 'GPRI') telemetryStore.gpri = parsed.points;
+        else if (t === 'GLPI') telemetryStore.glpi = parsed.points;
+        else if (t === 'ATTD') telemetryStore.attd = parsed.points;
+        else if (t === 'ATTR') telemetryStore.attr = parsed.points;
+        else if (t === 'LNED') telemetryStore.lned = parsed.points;
+        else if (t === 'VFRH') telemetryStore.vfrh = parsed.points;
+        else if (t === 'KBAT') telemetryStore.kbat = parsed.points;
+        else if (t === 'SCPR') telemetryStore.scpr = parsed.points;
+        else if (t === 'BPOS') telemetryStore.bpos = parsed.points;
+        else if (['CSEN', 'CYTS', 'SIMU', 'SYST'].includes(t)) telemetryStore[t.toLowerCase()] = parsed.points;
+        else if (parsed.points.length >= 2) telemetryStore.gpri = parsed.points;
+      }
+
+      refreshChips();
+      rebuildMergedTrack();
+    }
+
+    document.getElementById('csvInput').addEventListener('change', async (e) => {
+      await handleTelemetryFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    document.getElementById('gpxInput').addEventListener('change', async (e) => {
+      await handleTelemetryFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    document.getElementById('videoInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      videoEl.src = URL.createObjectURL(file);
+      videoEl.style.display = 'block';
+      videoEl.load();
+      showToast(`Vidéo liée : ${file.name}.`);
+    });
+
+    function refreshChips() {
+      const box = document.getElementById('loadedChips');
+      box.innerHTML = '';
+      const mapChips = [
+        ['GPX', telemetryStore.gpx.length, 'gpx'],
+        ['GPRI', telemetryStore.gpri.length, ''],
+        ['GLPI', telemetryStore.glpi.length, 'glpi'],
+        ['ATTD', telemetryStore.attd.length, 'attd'],
+        ['LNED', telemetryStore.lned.length, 'glpi'],
+        ['VFRH', telemetryStore.vfrh.length, ''],
+        ['KBAT', telemetryStore.kbat.length, 'attd'],
+        ['ATTR', telemetryStore.attr.length, 'extra'],
+        ['BPOS', telemetryStore.bpos.length, 'extra'],
+        ['SCPR', telemetryStore.scpr.length, 'extra']
+      ];
+      mapChips.forEach(([tag, count, cls]) => {
+        if (count > 0) box.innerHTML += `<span class="chip ${cls}">${tag} (${count})</span>`;
+      });
+    }
+
+    function updateDashboardUI(sourceLabel) {
+      const s = telemetryStore.stats;
+      document.getElementById('modeBadge').textContent = `REPLAY ${sourceLabel}`;
+      document.getElementById('telemetrySub').textContent =
+        `LINK 2.4/5.8 GHz • SOURCE: ${sourceLabel} • ALTITUDE RELATIVE SOL`;
+      document.getElementById('gpsSourceTag').textContent = sourceLabel;
+      document.getElementById('statDist').innerHTML = `${s.distM.toFixed(1)} <span class="stat-unit">m</span>`;
+      document.getElementById('statDur').textContent = formatTime(telemetryStore.durationMs);
+      document.getElementById('statMaxSpd').innerHTML = `${s.maxSpeedKmh.toFixed(1)} <span class="stat-unit">km/h</span>`;
+      document.getElementById('statAlt').innerHTML = `${s.minAlt.toFixed(1)} / ${s.maxAlt.toFixed(1)} <span class="stat-unit">m</span>`;
+      document.getElementById('statMaxRoll').innerHTML = `${s.maxRoll.toFixed(1)} <span class="stat-unit">&deg;</span>`;
+      document.getElementById('statMaxPitch').innerHTML = `${s.maxPitch.toFixed(1)} <span class="stat-unit">&deg;</span>`;
+      document.getElementById('timeTotal').textContent = formatTime(telemetryStore.durationMs);
+    }
+
+    // =========================================================================
+    // 8. EXPORT VIDÉO FLUIDE 1x (4K / FHD / WEBM / MP4 / PNG / GPX / CSV)
+    // =========================================================================
+    const exportModal = document.getElementById('exportModal');
+    document.getElementById('btnOpenExportModal').addEventListener('click', () => exportModal.classList.add('open'));
+    document.getElementById('btnCloseExportModal').addEventListener('click', () => exportModal.classList.remove('open'));
+    document.getElementById('btnCancelExport').addEventListener('click', () => exportModal.classList.remove('open'));
+    document.getElementById('btnExportEdl').addEventListener('click', () => exportFormatFile('csv_full', 'Conducteur_Montage_Karma'));
+
+    async function buildSatelliteSnapshotCanvas(merged, snapW, snapH) {
+      const c = document.createElement('canvas');
+      c.width = snapW; c.height = snapH;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#13221c';
+      ctx.fillRect(0, 0, snapW, snapH);
+
+      const lats = merged.map(p => p.lat), lons = merged.map(p => p.lon);
+      const cLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+      const cLon = (Math.min(...lons) + Math.max(...lons)) / 2;
+      const zoom = 18;
+
+      const lat2tile = (lat, z) => (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z);
+      const lon2tile = (lon, z) => ((lon + 180) / 360) * Math.pow(2, z);
+
+      const cx = lon2tile(cLon, zoom), cy = lat2tile(cLat, zoom);
+      const tileX0 = Math.floor(cx), tileY0 = Math.floor(cy);
+      const offX = (cx - tileX0) * 256, offY = (cy - tileY0) * 256;
+
+      const promises = [];
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+          const tx = tileX0 + dx, ty = tileY0 + dy;
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          promises.push(new Promise(resolve => {
+            img.onload = () => {
+              ctx.drawImage(img, snapW / 2 - offX + dx * 256, snapH / 2 - offY + dy * 256, 256, 256);
+              resolve();
+            };
+            img.onerror = () => resolve();
+          }));
+          img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+        }
+      }
+      await Promise.all(promises);
+
+      const project = (lat, lon) => ({
+        x: snapW / 2 + (lon2tile(lon, zoom) - cx) * 256,
+        y: snapH / 2 + (lat2tile(lat, zoom) - cy) * 256
+      });
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      merged.forEach((p, idx) => {
+        const pt = project(p.lat, p.lon);
+        if (idx === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      return { canvas: c, project };
+    }
+
+    function drawGlassBox(ctx, x, y, w, h, radius, borderColor = 'rgba(24, 210, 255, 0.45)') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(9, 17, 30, 0.88)';
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, radius);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCoverVideo(ctx, vid, dx, dy, dw, dh) {
+      if (!vid || !vid.src || vid.readyState < 2 || !vid.videoWidth) {
+        const grad = ctx.createRadialGradient(dx + dw / 2, dy + dh / 2, 40, dx + dw / 2, dy + dh / 2, dw * 0.7);
+        grad.addColorStop(0, '#13294b');
+        grad.addColorStop(1, '#070e1b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(dx, dy, dw, dh);
+        return;
+      }
+      const vw = vid.videoWidth, vh = vid.videoHeight;
+      const scale = Math.max(dw / vw, dh / vh);
+      const sw = dw / scale, sh = dh / scale;
+      ctx.drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, dx, dy, dw, dh);
+    }
+
+    function renderCompleteStudioFrame(ctx, W, H, pt, layoutMode, mapSnap) {
+      ctx.fillStyle = '#070d17';
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = Math.round(W * 0.01);
+      const isSplit = layoutMode === 'studio_split';
+      const stageX = pad, stageY = pad;
+      const stageW = isSplit ? Math.round(W * 0.46) : W - pad * 2;
+      const stageH = H - pad * 2;
+
+      // 1. Vidéo à gauche
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(stageX, stageY, stageW, stageH, Math.round(12 * (W / 1920)));
+      ctx.clip();
+      drawCoverVideo(ctx, videoEl, stageX, stageY, stageW, stageH);
+      ctx.restore();
+
+      ctx.strokeStyle = '#1e3152';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(stageX, stageY, stageW, stageH, Math.round(12 * (W / 1920)));
+      ctx.stroke();
+
+      // 2. Colonne centrale des 6 Jauges sur le côté
+      const sideX = isSplit ? (stageX + stageW + pad) : (stageX + 16);
+      const sideW = isSplit ? Math.round(W * 0.145) : Math.round(W * 0.18);
+      const gGap = Math.round(8 * (H / 1080));
+      const gH = Math.floor((stageH - gGap * 5) / 6);
+      const sc = sideW / 220;
+
+      const gaugesData = [
+        [`KARMA HUD • ${pt.sats || 19} SAT`, formatTime(pt.relMs), `DIST ${Math.round(pt.distCumM || 0)} m`, '#ffffff'],
+        ['CAP / HEADING', `${Math.round(pt.course)}°`, degToCardinal(pt.course), '#18d2ff'],
+        ['MÉTÉO VOL', `${Number(telemetryStore.weather.temp).toFixed(1)} °C`, `Vent ${telemetryStore.weather.wind} km/h`, '#f59e0b'],
+        ['VITESSE SOL', `${pt.speedKmh.toFixed(1)} km/h`, `${pt.speedMs.toFixed(1)} m/s`, '#ffffff'],
+        ['BATTERIE KARMA', `${pt.battPct !== null ? pt.battPct + ' %' : '-- %'}`, `Temp ${pt.battTemp || '--'} °C`, '#10b981'],
+        ['ALTITUDE SOL (AGL)', `${pt.alt.toFixed(1)} m`, `ROLL ${pt.rollDeg.toFixed(1)}° | PITCH ${pt.pitchDeg.toFixed(1)}°`, '#ffffff']
+      ];
+
+      gaugesData.forEach(([title, val, sub, valCol], i) => {
+        const gy = stageY + i * (gH + gGap);
+        drawGlassBox(ctx, sideX, gy, sideW, gH, Math.round(9 * sc));
+        ctx.fillStyle = '#18d2ff'; ctx.font = `bold ${Math.round(10 * sc)}px sans-serif`;
+        ctx.fillText(title, sideX + 10 * sc, gy + 18 * sc);
+        ctx.fillStyle = valCol; ctx.font = `bold ${Math.round(20 * sc)}px sans-serif`;
+        ctx.fillText(val, sideX + 10 * sc, gy + 44 * sc);
+        ctx.fillStyle = '#94a3b8'; ctx.font = `${Math.round(11 * sc)}px sans-serif`;
+        ctx.fillText(sub, sideX + 10 * sc, gy + 63 * sc);
+      });
+
+      if (!isSplit) return;
+
+      // 3. Grande Carte Satellite + Stats à droite
+      const rightX = sideX + sideW + pad;
+      const rightW = W - rightX - pad;
+      const rsc = rightW / 700;
+      const cardRad = Math.round(12 * rsc);
+
+      const mapCardH = Math.round(stageH * 0.66);
+      drawGlassBox(ctx, rightX, stageY, rightW, mapCardH, cardRad, '#1e3152');
+      ctx.fillStyle = '#18d2ff'; ctx.font = `bold ${Math.round(13 * rsc)}px sans-serif`;
+      ctx.fillText('🗺 TRACÉ PROGRESSIF (SATELLITE / 3D)', rightX + 14 * rsc, stageY + 24 * rsc);
+
+      const mapBoxX = rightX + 12 * rsc, mapBoxY = stageY + 34 * rsc;
+      const mapBoxW = rightW - 24 * rsc, mapBoxH = mapCardH - 46 * rsc;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(mapBoxX, mapBoxY, mapBoxW, mapBoxH, Math.round(8 * rsc));
+      ctx.clip();
+      if (mapSnap && mapSnap.canvas) {
+        ctx.drawImage(mapSnap.canvas, 0, 0, mapSnap.canvas.width, mapSnap.canvas.height, mapBoxX, mapBoxY, mapBoxW, mapBoxH);
+        const sx = mapBoxW / mapSnap.canvas.width, sy = mapBoxH / mapSnap.canvas.height;
+        ctx.strokeStyle = '#18d2ff';
+        ctx.lineWidth = Math.max(3, 4 * rsc);
+        ctx.beginPath();
+        let started = false;
+        for (const p of telemetryStore.merged) {
+          if (p.relMs > pt.relMs) break;
+          const pr = mapSnap.project(p.lat, p.lon);
+          const px = mapBoxX + pr.x * sx, py = mapBoxY + pr.y * sy;
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+        }
+        const curPr = mapSnap.project(pt.lat, pt.lon);
+        const curX = mapBoxX + curPr.x * sx, curY = mapBoxY + curPr.y * sy;
+        if (started) ctx.lineTo(curX, curY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(curX, curY, Math.max(6, 8 * rsc), 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+
+      const statCardY = stageY + mapCardH + pad;
+      const statCardH = stageY + stageH - statCardY;
+      drawGlassBox(ctx, rightX, statCardY, rightW, statCardH, cardRad, '#1e3152');
+      ctx.fillStyle = '#18d2ff'; ctx.font = `bold ${Math.round(13 * rsc)}px sans-serif`;
+      ctx.fillText('📊 STATISTIQUES DE VOL & ATTITUDE', rightX + 14 * rsc, statCardY + 24 * rsc);
+
+      const s = telemetryStore.stats;
+      const items = [
+        ['DISTANCE', `${s.distM.toFixed(1)} m`],
+        ['DURÉE', formatTime(telemetryStore.durationMs)],
+        ['VITESSE MAX', `${s.maxSpeedKmh.toFixed(1)} km/h`],
+        ['ALT SOL MIN / MAX', `${s.minAlt.toFixed(1)} / ${s.maxAlt.toFixed(1)} m`],
+        ['INCLINAISON (ROLL)', `${s.maxRoll.toFixed(1)} °`],
+        ['TANGAGE (PITCH)', `${s.maxPitch.toFixed(1)} °`]
+      ];
+      const cellW = (rightW - 44 * rsc) / 3;
+      const cellH = (statCardH - 48 * rsc) / 2;
+      items.forEach(([lbl, val], idx) => {
+        const col = idx % 3, row = Math.floor(idx / 3);
+        const cx = rightX + 14 * rsc + col * (cellW + 8 * rsc);
+        const cy = statCardY + 34 * rsc + row * (cellH + 8 * rsc);
+        ctx.fillStyle = '#111d32'; ctx.strokeStyle = '#1e3152';
+        ctx.beginPath(); ctx.roundRect(cx, cy, cellW, cellH, 8 * rsc); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7c92b2'; ctx.font = `bold ${Math.round(10 * rsc)}px sans-serif`;
+        ctx.fillText(lbl, cx + 10 * rsc, cy + 18 * rsc);
+        ctx.fillStyle = '#ffffff'; ctx.font = `bold ${Math.round(17 * rsc)}px sans-serif`;
+        ctx.fillText(val, cx + 10 * rsc, cy + 40 * rsc);
+      });
+    }
+
+    function seekVideoExact(vid, sec) {
+      return new Promise(resolve => {
+        if (!vid || !vid.src || !Number.isFinite(vid.duration)) { resolve(); return; }
+        const clamped = Math.max(0, Math.min(sec, Math.max(0, vid.duration - 0.04)));
+        if (Math.abs(vid.currentTime - clamped) < 0.02) { resolve(); return; }
+        let done = false;
+        const finish = () => { if (!done) { done = true; vid.removeEventListener('seeked', finish); resolve(); } };
+        vid.addEventListener('seeked', finish);
+        vid.currentTime = clamped;
+        setTimeout(finish, 180);
+      });
+    }
+
+    document.getElementById('btnStartExport').addEventListener('click', async () => {
+      const fmt = document.getElementById('expFormat').value;
+      const layoutMode = document.getElementById('expLayoutMode').value;
+      const resStr = document.getElementById('expResolution').value;
+      const fps = parseInt(document.getElementById('expFps').value, 10) || 30;
+      const baseName = (document.getElementById('expFilename').value || 'Karma_Studio').trim();
+
+      if (!telemetryStore.merged.length) {
+        showToast('Chargez d’abord vos fichiers CSV ou GPX avant d’exporter.', true);
+        return;
+      }
+
+      if (['csv_full', 'json_telemetry', 'gpx_track'].includes(fmt)) {
+        exportFormatFile(fmt, baseName);
+        return;
+      }
+
+      const [w, h] = resStr.split('x').map(Number);
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = w; offCanvas.height = h;
+      const octx = offCanvas.getContext('2d');
+
+      const progWrap = document.getElementById('exportProgressWrap');
+      const progFill = document.getElementById('exportProgressFill');
+      const progText = document.getElementById('exportStatusText');
+      const pctText = document.getElementById('exportPctText');
+      progWrap.style.display = 'block';
+      progText.textContent = 'Chargement des tuiles satellite HD...';
+
+      const mapSnap = await buildSatelliteSnapshotCanvas(telemetryStore.merged, 900, 620);
+
+      if (fmt === 'png_frame') {
+        await seekVideoExact(videoEl, currentMs / 1000);
+        const pt = getPointAtRelMs(currentMs) || telemetryStore.merged[0];
+        renderCompleteStudioFrame(octx, w, h, pt, layoutMode, mapSnap);
+        const link = document.createElement('a');
+        link.download = `${baseName}_${resStr}.png`;
+        link.href = offCanvas.toDataURL('image/png');
+        link.click();
+        progText.textContent = `Capture ${resStr} enregistrée !`;
+        progFill.style.width = '100%';
+        pctText.textContent = '100%';
+        return;
+      }
+
+      if (isPlaying) togglePlay(false);
+      let mimeType = fmt;
+      if (!MediaRecorder.isTypeSupported(mimeType)) {
+        mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9'
+                 : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
+      }
+
+      const canvasStream = offCanvas.captureStream(fps);
+      if (videoEl.src && videoEl.captureStream) {
+        try {
+          const vStream = videoEl.captureStream();
+          const audioTracks = vStream.getAudioTracks();
+          if (audioTracks.length > 0) canvasStream.addTrack(audioTracks[0]);
+        } catch (_) {}
+      }
+
+      const bps = w >= 3840 ? 28000000 : (w >= 2560 ? 18000000 : 14000000);
+      const recorder = mimeType ? new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: bps }) : new MediaRecorder(canvasStream);
+      const chunks = [];
+      recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+
+      const donePromise = new Promise(resolve => {
+        recorder.onstop = () => {
+          const ext = (mimeType && mimeType.includes('mp4')) ? 'mp4' : 'webm';
+          const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `${baseName}_${resStr}.${ext}`;
+          a.click();
+          resolve();
+        };
+      });
+
+      const totalMs = telemetryStore.durationMs;
+      await seekVideoExact(videoEl, 0);
+      if (videoEl.src) {
+        videoEl.playbackRate = 1.0;
+        await videoEl.play().catch(() => {});
+      }
+
+      renderCompleteStudioFrame(octx, w, h, getPointAtRelMs(0), layoutMode, mapSnap);
+      recorder.start(250);
+
+      const tStartPerf = performance.now();
+      let lastUiUpdate = 0;
+
+      await new Promise(resolve => {
+        function renderRealtimeFrame(now) {
+          const elapsedMs = (videoEl.src && !videoEl.paused && Number.isFinite(videoEl.currentTime))
+            ? (videoEl.currentTime * 1000)
+            : (now - tStartPerf);
+
+          if (elapsedMs >= totalMs || (videoEl.src && videoEl.ended)) {
+            renderCompleteStudioFrame(octx, w, h, getPointAtRelMs(totalMs), layoutMode, mapSnap);
+            if (videoEl.src) videoEl.pause();
+            resolve();
+            return;
+          }
+
+          const pt = getPointAtRelMs(elapsedMs);
+          renderCompleteStudioFrame(octx, w, h, pt, layoutMode, mapSnap);
+
+          if (now - lastUiUpdate > 120) {
+            lastUiUpdate = now;
+            const pct = Math.min(99, Math.round((elapsedMs / Math.max(1, totalMs)) * 100));
+            progFill.style.width = `${pct}%`;
+            pctText.textContent = `${pct}%`;
+            progText.textContent = `Enregistrement fluide 1x ${resStr} @ ${fps} FPS (${formatTime(elapsedMs)} / ${formatTime(totalMs)})`;
+          }
+          requestAnimationFrame(renderRealtimeFrame);
+        }
+        requestAnimationFrame(renderRealtimeFrame);
+      });
+
+      if (recorder.state !== 'inactive') recorder.stop();
+      await donePromise;
+      progText.textContent = 'Enregistrement vidéo terminé !';
+      progFill.style.width = '100%';
+      pctText.textContent = '100%';
+    });
+
+    function exportFormatFile(fmt, baseName) {
+      if (fmt === 'json_telemetry') {
+        const blob = new Blob([JSON.stringify({ stats: telemetryStore.stats, points: telemetryStore.merged }, null, 2)], { type: 'application/json' });
+        downloadBlob(blob, `${baseName}.json`);
+      } else if (fmt === 'gpx_track') {
+        const trkpts = telemetryStore.merged.map(p =>
+          `      <trkpt lat="${p.lat}" lon="${p.lon}"><ele>${p.alt.toFixed(2)}</ele>${p.time ? `<time>${p.time}</time>` : ''}</trkpt>`
+        ).join('\n');
+        const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="KarmaTelemetryStudio">\n  <trk><name>${baseName}</name><trkseg>\n${trkpts}\n  </trkseg></trk>\n</gpx>`;
+        downloadBlob(new Blob([gpx], { type: 'application/gpx+xml' }), `${baseName}.gpx`);
+      } else {
+        const rows = [['Timecode', 'Lat', 'Lon', 'Alt_Sol_m', 'Vitesse_kmh', 'Cap_deg', 'Roll_deg', 'Pitch_deg', 'Batterie_pct']];
+        telemetryStore.merged.forEach(p => {
+          rows.push([
+            formatTime(p.relMs), p.lat, p.lon,
+            p.alt.toFixed(2).replace('.', ','), p.speedKmh.toFixed(1).replace('.', ','),
+            Math.round(p.course), p.rollDeg.toFixed(1).replace('.', ','), p.pitchDeg.toFixed(1).replace('.', ','),
+            p.battPct ?? ''
+          ]);
+        });
+        downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(';')).join('\n')], { type: 'text/csv;charset=utf-8;' }), `${baseName}.csv`);
+      }
+    }
+
+    function downloadBlob(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    // Démo
+    document.getElementById('btnLoadDemo').addEventListener('click', () => {
+      telemetryStore.gpx = [];
+      telemetryStore.gpri = [
+        { source: 'GPRI', ctsMs: 0, lat: 50.7145313, lon: 3.2158659, altRaw: 22.36, speedMs: 0.2, speedKmh: 0.7, course: 98, sats: 19 },
+        { source: 'GPRI', ctsMs: 44400, lat: 50.7146127, lon: 3.2158021, altRaw: 22.60, speedMs: 7.15, speedKmh: 25.7, course: 322, sats: 19 },
+        { source: 'GPRI', ctsMs: 143600, lat: 50.7145321, lon: 3.2158618, altRaw: 20.31, speedMs: 8.39, speedKmh: 30.2, course: 314, sats: 19 },
+        { source: 'GPRI', ctsMs: 182600, lat: 50.7145162, lon: 3.2158650, altRaw: 19.19, speedMs: 0.0, speedKmh: 0.0, course: 19, sats: 19 }
+      ];
+      telemetryStore.lned = [
+        { ctsMs: 0, altAglM: 9.1 },
+        { ctsMs: 44400, altAglM: 18.4 },
+        { ctsMs: 143600, altAglM: 24.9 },
+        { ctsMs: 182600, altAglM: 6.5 }
+      ];
+      telemetryStore.attd = [
+        { ctsMs: 0, rollDeg: -1.8, pitchDeg: 2.4, yawDeg: 98 },
+        { ctsMs: 58000, rollDeg: 27.1, pitchDeg: -8.5, yawDeg: 140 },
+        { ctsMs: 182600, rollDeg: 0.4, pitchDeg: 1.1, yawDeg: 19 }
+      ];
+      telemetryStore.kbat = [
+        { ctsMs: 0, pct: 62, tempC: 33.7, voltV: 14.52, currentA: -16.7 },
+        { ctsMs: 182600, pct: 42, tempC: 40.1, voltV: 14.12, currentA: -12.1 }
+      ];
+      refreshChips();
+      rebuildMergedTrack();
+    });
+
+    function formatTime(ms) {
+      const totalSec = Math.max(0, ms / 1000);
+      const min = Math.floor(totalSec / 60);
+      const sec = Math.floor(totalSec % 60);
+      const tenth = Math.floor((totalSec * 10) % 10);
+      return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${tenth}`;
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('statusToast');
+      el.textContent = msg;
+      el.className = isErr ? 'status-toast error' : 'status-toast';
+      el.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
